@@ -160,3 +160,13 @@ test('csv-diff cancel also stops superseded comparisons, and a failed one can st
   await page.getByLabel('Match rows by').selectOption('id');
   await expect(result.getByRole('status')).toHaveText('Rows added: 1 · Rows removed: 1 · Rows changed: 0 · Rows unchanged: 0');
 });
+
+test('csv-diff refuses a file over its limit before reading it', async ({ page }) => {
+  await page.goto('/en/csv-diff/');
+  await page
+    .locator('input[type=file][accept*=".csv"]')
+    .first()
+    .setInputFiles({ name: 'big.csv', mimeType: 'text/csv', buffer: Buffer.alloc(5_000_001, 'a') });
+  await expect(page.getByText('“big.csv” is larger than 5 MB.')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Original CSV' })).toHaveValue('');
+});

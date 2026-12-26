@@ -23,6 +23,7 @@ type CompareTask = { input: Comparison; stop: AbortController };
 const run = ({ input, stop }: CompareTask, signal: AbortSignal) =>
   worker.call('compare', input, { signal: AbortSignal.any([signal, stop.signal]) });
 const accept = '.csv,.tsv,.txt,text/csv';
+const maxBytes = MAX_INPUT_MB * 1_000_000;
 
 type ViewProps = Pick<ToolIslandProps<Messages>, 't' | 'ui'>;
 
@@ -31,8 +32,8 @@ export default function CsvDiff({ t, ui }: ToolIslandProps<Messages>) {
     <TextShell
       ui={ui}
       inputs={[
-        { label: t.original, placeholder: t.placeholder, example: exampleOriginal, accept, rows: 7 },
-        { label: t.updated, placeholder: t.placeholder, example: exampleUpdated, accept, rows: 7 },
+        { label: t.original, placeholder: t.placeholder, example: exampleOriginal, accept, maxBytes, rows: 7 },
+        { label: t.updated, placeholder: t.placeholder, example: exampleUpdated, accept, maxBytes, rows: 7 },
       ]}
       outputLabel={t.results}
     >
