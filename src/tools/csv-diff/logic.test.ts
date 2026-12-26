@@ -95,6 +95,20 @@ describe('compareCsv', () => {
     });
   });
 
+  it('skips lines of only spaces or tabs but keeps records of empty fields', () => {
+    expect(compare('id,name\n1,Ana\n   ', 'id,name\n \t\n1,Ana\n')).toMatchObject({ diff: { unchanged: 1 } });
+    expect(compare('id\n001\n  ', 'id\n001')).toMatchObject({ diff: { unchanged: 1 } });
+    expect(compare('id,name\n1,Ana\n,', 'id,name\n1,Ana')).toMatchObject({ issue: { code: 'blankKey', row: 2 } });
+    expect(compare('id\tname\n1\tAna\n\t', 'id\tname\n1\tAna')).toMatchObject({ issue: { code: 'blankKey', row: 2 } });
+  });
+
+  it('numbers damaged rows by the line they start on, counting skipped and multiline records', () => {
+    const original = 'id,name\n1,Ana';
+    expect(compare('id,name\n\n\n1,Ana\n2,"Bo', original)).toMatchObject({ issue: { code: 'quotes', row: 5 } });
+    expect(compare('id,name\n\n1,"A\nna"\n\n2,Bo,Extra', original)).toMatchObject({ issue: { code: 'fieldCount', row: 6 } });
+    expect(compare('id,name\r\n\r\n1,Ana,Extra', original)).toMatchObject({ issue: { code: 'fieldCount', row: 3 } });
+  });
+
   it('rejects damaged CSV and keeps its source side', () => {
     const original = 'id,name\n1,Ana';
     expect(compare(original, 'id,name\n1,"Ana')).toMatchObject({ kind: 'problem', side: 'updated', issue: { code: 'quotes' } });

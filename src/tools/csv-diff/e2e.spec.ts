@@ -90,3 +90,73 @@ test('csv-diff stops its worker even during the input supersession grace period'
     'Rows added: 1 · Rows removed: 1 · Rows changed: 0 · Rows unchanged: 0',
   );
 });
+
+test('csv-diff cancel also stops superseded comparisons, and a failed one can start again', async ({ page }) => {
+  await page.addInitScript(() => {
+    const WebWorker = window.Worker;
+    // Zero elapsed time keeps useWorkerTask from stopping superseded calls on its own.
+    Object.defineProperty(performance, 'now', { value: () => 0 });
+    const workers: { held: number; dead: boolean }[] = [];
+    const compare = {
+      hold: false,
+      crash: false,
+      /** Held compare requests on workers that are still alive, i.e. work that would still run. */
+      running: () => workers.reduce((sum, w) => sum + (w.dead ? 0 : w.held), 0),
+    };
+    Object.assign(window, { compare });
+    window.Worker = class extends WebWorker {
+      readonly seen = { held: 0, dead: false };
+
+      constructor(...args: ConstructorParameters<typeof Worker>) {
+        super(...args);
+        workers.push(this.seen);
+      }
+
+      override postMessage(message: { method?: string }) {
+        if (message.method === 'compare' && compare.crash) {
+          compare.crash = false;
+          setTimeout(() => this.dispatchEvent(new ErrorEvent('error', { message: 'Simulated crash' })));
+          return;
+        }
+        if (message.method === 'compare' && compare.hold) {
+          this.seen.held++;
+          return;
+        }
+        super.postMessage(message);
+      }
+
+      override terminate() {
+        this.seen.dead = true;
+        super.terminate();
+      }
+    };
+  });
+  type Hooks = { compare: { hold: boolean; crash: boolean; running: () => number } };
+  const running = () => page.evaluate(() => (window as unknown as Hooks).compare.running());
+  const set = (values: Partial<Omit<Hooks['compare'], 'running'>>) =>
+    page.evaluate((v) => Object.assign((window as unknown as Hooks).compare, v), values);
+  const result = page.locator('.csv-diff');
+  const updated = page.getByRole('textbox', { name: 'Updated CSV' });
+
+  await page.goto('/en/csv-diff/');
+  await page.getByRole('textbox', { name: 'Original CSV' }).fill('id\n001');
+  await updated.fill('id\n002');
+  await expect(page.getByLabel('Match rows by')).toBeVisible();
+
+  await set({ hold: true });
+  await updated.fill('id\n003');
+  await expect.poll(running).toBe(1);
+  await updated.fill('id\n004');
+  await expect.poll(running).toBe(2);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(result.getByRole('status')).toHaveText('Comparison cancelled.');
+  expect(await running()).toBe(0);
+
+  await set({ hold: false, crash: true });
+  await page.getByRole('button', { name: 'Resume comparison' }).click();
+  await expect(result.getByRole('alert')).toHaveText('The comparison could not finish. Try smaller files.');
+  await expect(page.getByLabel('Match rows by')).toBeVisible();
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await page.getByLabel('Match rows by').selectOption('id');
+  await expect(result.getByRole('status')).toHaveText('Rows added: 1 · Rows removed: 1 · Rows changed: 0 · Rows unchanged: 0');
+});

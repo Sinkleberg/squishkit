@@ -6,7 +6,7 @@ export default {
   short: 'Empareja filas por una clave y detecta registros añadidos, eliminados o modificados',
   description:
     'Compara dos archivos CSV mediante una columna clave compartida, como el ID de un pedido. Consulta qué registros y columnas se añadieron o eliminaron y qué celdas cambiaron, desde tu navegador.',
-  keywords: 'diferencias CSV, comparar CSV, reconciliar exportaciones, diferencias en filas, celdas modificadas, clave primaria',
+  keywords: 'diferencias csv comparar csv archivos conciliar exportaciones diferencias filas celdas modificadas clave primaria',
   underTheHood:
     'Cada archivo necesita encabezados y una clave única y no vacía. Los encabezados se emparejan por nombre tras quitar espacios en los extremos, por lo que el orden de filas y columnas no importa. Las claves y los valores se comparan como texto exacto. Las columnas añadidas o eliminadas se muestran por separado. Para las filas emparejadas solo se comparan las columnas presentes en ambos archivos. Los totales abarcan toda la comparación. La vista previa acorta los valores largos y las listas extensas.',
   original: 'CSV original',
@@ -37,8 +37,8 @@ export default {
     header: '{file} no tiene fila de encabezados.',
     blankHeader: '{file} tiene un encabezado vacío en la columna {column}.',
     duplicateHeader: '{file} repite un encabezado en la columna {column}.',
-    quotes: '{file} contiene comillas incorrectas cerca de la fila {row} del CSV.',
-    fieldCount: '{file} tiene un número incorrecto de campos en la fila {row} del CSV.',
+    quotes: '{file} contiene comillas incorrectas cerca de la línea {row}.',
+    fieldCount: '{file} tiene un número incorrecto de campos en la línea {row}.',
     blankKey: '{file} contiene una clave vacía en el registro {row}.',
     duplicateKey: '{file} repite una clave en el registro {row}. Elige una clave única o corrige el archivo.',
   },

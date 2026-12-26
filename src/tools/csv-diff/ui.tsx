@@ -44,27 +44,42 @@ export default function CsvDiff({ t, ui }: ToolIslandProps<Messages>) {
 function Compare({ original, updated, t, ui }: ViewProps & Omit<Comparison, 'key'>) {
   const [key, setKey] = useState('');
   const [paused, setPaused] = useState<Comparison | null>(null);
+  // One controller for every call started since the last Cancel, so Cancel also stops a superseded
+  // call still queued in the worker client (which would otherwise be sent again to a fresh worker).
+  // A new controller also starts a new task, which is how "Start again" retries a failed comparison.
+  const [stop, setStop] = useState(() => new AbortController());
   const input = useMemo(() => (original && updated ? { original, updated, key } : null), [original, updated, key]);
   const stopped = input === paused;
-  const active = useMemo(() => (input && !stopped ? { input, stop: new AbortController() } : null), [input, stopped]);
+  const active = useMemo(() => (input && !stopped ? { input, stop } : null), [input, stopped, stop]);
   const task = useWorkerTask(run, active, 15_000);
+  const keys = useLastKeys(task);
   if (!input) return <p className="panel empty">{t.enterBoth}</p>;
   return (
     <div className="form csv-diff">
-      <KeySelector task={task} chosen={key} onChoose={setKey} t={t} />
+      <KeySelector keys={keys} chosen={key} onChoose={setKey} t={t} />
       <ComparisonStatus task={task} t={t} ui={ui} />
       <WorkerStatus
         status={stopped ? 'paused' : task.status}
         cancel={() => {
-          active?.stop.abort();
+          stop.abort();
+          setStop(new AbortController());
           setPaused(input);
         }}
         resume={() => setPaused(null)}
+        restart={() => setStop(new AbortController())}
         t={t}
         ui={ui}
       />
     </div>
   );
+}
+
+/** The last columns found, kept so a key can still be chosen after a failed or timed-out comparison. */
+function useLastKeys(task: TaskState<Result>): readonly string[] {
+  const [keys, setKeys] = useState<readonly string[]>([]);
+  const latest = lastResult(task)?.keys;
+  if (latest && latest !== keys) setKeys(latest);
+  return latest ?? keys;
 }
 
 function lastResult(task: TaskState<Result>) {
@@ -74,18 +89,17 @@ function lastResult(task: TaskState<Result>) {
 }
 
 function KeySelector({
-  task,
+  keys,
   chosen,
   onChoose,
   t,
 }: {
-  task: TaskState<Result>;
+  keys: readonly string[];
   chosen: string;
   onChoose: (key: string) => void;
   t: Messages;
 }) {
-  const keys = lastResult(task)?.keys;
-  if (!keys?.length) return null;
+  if (!keys.length) return null;
   return (
     <Select
       label={t.keyColumn}
@@ -101,16 +115,29 @@ function WorkerStatus({
   status,
   cancel,
   resume,
+  restart,
   t,
   ui,
 }: ViewProps & {
   status: TaskState<Result>['status'] | 'paused';
   cancel: () => void;
   resume: () => void;
+  restart: () => void;
 }) {
   if (status === 'paused') return <TaskNotice message={t.cancelled} action={t.retry} onAction={resume} />;
   if (status === 'pending') return <TaskNotice message={ui.file.working} action={ui.common.cancel} onAction={cancel} />;
-  if (status === 'error' || status === 'timedOut') return <ComparisonAlert message={t.failed} />;
+  if (status === 'error' || status === 'timedOut') {
+    return (
+      <div className="panel-head panel">
+        <span className="err-msg" role="alert">
+          {t.failed}
+        </span>
+        <Button className="btn btn-sm" onPress={restart}>
+          {ui.common.restart}
+        </Button>
+      </div>
+    );
+  }
   return null;
 }
 
